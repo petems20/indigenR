@@ -44,6 +44,7 @@ Imports:
     tidygraph,
     duckdb,
     DBI,
+    FNN,
     tools,
     utils
 Suggests:
