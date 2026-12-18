@@ -18,9 +18,13 @@ rotear_multimodal(
   direcionar_fluxo = TRUE,
   tipos_hidrovia = c("river", "canal"),
   bbox_buffer_km = 25,
+  bbox_buffer_max_km = 100,
+  tolerancia_juncao_m = 50,
   crs_metrico = 5880,
   cache_dir = tools::R_user_dir("indigenR", "cache"),
   cache_max_age_dias = 30,
+  fonte_hidrovias = c("auto", "local", "overpass"),
+  max_tries = 5,
   verbose = TRUE
 )
 }
@@ -49,8 +53,9 @@ distância em linha reta entre origem e destino; acima disso, a candidata rodovi
 descartada por implausibilidade.}
 
 \item{max_snap_osrm_km}{Distância máxima (km) de encaixe (*snap*) do OSRM aceitável para
-origem/destino na malha rodoviária conhecida. Ver `@details`/`@description` acima — este
-é o principal resguardo contra rotas OSRM enganosas para localidades isoladas.}
+origem/destino na malha rodoviária conhecida — o principal resguardo contra rotas OSRM
+enganosas para localidades isoladas (o OSRM encaixa o ponto na estrada mais próxima,
+por mais longe que ela esteja, e ignora esse trecho).}
 
 \item{direcionar_fluxo}{Se `TRUE` (padrão), o grafo hidroviário é direcionado (jusante mais
 rápido que montante). Se `FALSE`, usa `vel_hidrovia_jusante_kmh` nos dois sentidos.}
@@ -59,13 +64,27 @@ rápido que montante). Se `FALSE`, usa `vel_hidrovia_jusante_kmh` nos dois senti
 `c("river", "canal")`.}
 
 \item{bbox_buffer_km}{Margem (km) ao redor do retângulo envolvente de origem/destino usada
-na busca de waterways no Overpass.}
+na busca de waterways no Overpass. Nunca menor que `max_caminhada_km`.}
+
+\item{bbox_buffer_max_km}{Margem máxima (km) até a qual a busca é ampliada (dobrando a
+margem a cada tentativa) quando origem e destino não se conectam pela rede encontrada.
+Use o mesmo valor de `bbox_buffer_km` para desligar a ampliação.}
+
+\item{tolerancia_juncao_m}{Distância máxima (m) para ligar linhas de hidrovia que quase se
+encontram. `0` desliga o conserto.}
 
 \item{crs_metrico}{Código EPSG métrico usado internamente para cálculo de distâncias/grafo.}
 
 \item{cache_dir}{Diretório do cache local (Overpass) em DuckDB.}
 
 \item{cache_max_age_dias}{Idade máxima (dias) de dados em cache antes de rebuscar.}
+
+\item{fonte_hidrovias}{De onde vêm as waterways — ver `fonte` em
+\code{\link{busca_hidrovias_osm}}. Com o padrão `"auto"`, uma base local baixada com
+\code{\link{hidrovias_baixa_base}} é usada quando cobre a área (recomendado: o Overpass
+público é lento e instável).}
+
+\item{max_tries}{Número máximo de tentativas de cada chamada ao OSRM.}
 
 \item{verbose}{Se `TRUE`, imprime mensagens de progresso e de descarte de candidatas.}
 }
@@ -80,7 +99,7 @@ Uma lista com `resumo` (data.frame com `modal`/`distancia_km`/`tempo_h` por
 Encontra a rota mais rápida entre `origem` e `destino` comparando duas candidatas
 genéricas — não específicas de nenhum órgão ou recorte territorial:
 \itemize{
-  \item \strong{rodovia}: roteamento direto via API OSRM (\pkg{osrm}), com crítica ao
+  \item \strong{rodovia}: roteamento via API OSRM (\pkg{osrm}), com crítica ao
     comportamento de *snap* do OSRM (ver \code{max_snap_osrm_km} abaixo) e a um limite de
     razão de desvio (\code{max_ratio_desvio});
   \item \strong{hidrovia + caminhada}: waterways do OpenStreetMap (via
@@ -91,5 +110,18 @@ genéricas — não específicas de nenhum órgão ou recorte territorial:
 }
 Foi desenhada para aproximar o roteamento até localidades isoladas da Amazônia, onde
 nenhuma das duas fontes isoladamente é suficiente — mas os dois pontos de entrada podem ser
-quaisquer dois pontos, em qualquer lugar.
+quaisquer dois pontos, em qualquer lugar. Para muitos pares, use
+\code{\link{rotear_multimodal_lote}}; para achar o destino mais próximo entre vários
+candidatos, \code{\link{rotear_mais_proximo}}.
+}
+\details{
+Robustez da rede hidroviária:
+\itemize{
+  \item Linhas que no OSM quase se encontram (costuras entre tiles do cache, afluentes que
+    terminam a poucos metros do rio principal) são ligadas quando a distância é de até
+    `tolerancia_juncao_m`.
+  \item Se origem e destino não estão conectados pela rede encontrada, a busca é refeita
+    com a margem dobrada (até `bbox_buffer_max_km`), para o caso de o rio sair do
+    retângulo de busca inicial.
+}
 }
