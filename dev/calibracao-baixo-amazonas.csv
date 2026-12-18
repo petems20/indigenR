@@ -1,0 +1,10 @@
+trecho,o_lon,o_lat,d_lon,d_lat,modo_publicado,perfil_modelo,h_publicado,fonte_curta,url,confianca
+Manaus -> Santarém (desce o Amazonas),-60.0250,-3.1370,-54.7080,-2.4200,barco de linha,barco,30,blog de viagem,https://www.viagensecaminhos.com/viagem-de-barco-pelo-rio-amazonas-de/,media
+Santarém -> Manaus (sobe o Amazonas),-54.7080,-2.4200,-60.0250,-3.1370,barco de linha,barco,42,blog de viagem,https://www.viagensecaminhos.com/viagem-de-barco-pelo-rio-amazonas-de/,media
+Manaus -> Santarém,-60.0250,-3.1370,-54.7080,-2.4200,lancha a jato,voadeira,12,blog de viagem,https://www.viagensecaminhos.com/viagem-de-barco-pelo-rio-amazonas-de/,baixa (lancha a jato é mais rápida que voadeira)
+Itaituba -> Santarém (desce o Tapajós),-55.9830,-4.2760,-54.7080,-2.4200,barco de linha,barco,14,O Eco (reportagem),https://oeco.org.br/wp-content/uploads/wp-post-to-pdf-enhanced-cache/1/27405-uma-estrada-impecavel-que-nao-precisa-de-asfalto.pdf,media
+Itaituba -> Santarém,-55.9830,-4.2760,-54.7080,-2.4200,ônibus (BR-230/BR-163 com balsa),barco,8.7,site de passagens,https://www.buson.com.br/passagem-de-onibus/itaituba-pa/santarem-pa,media
+Juruti -> Santarém,-56.0900,-2.1530,-54.7080,-2.4200,barco,barco,5,agregador Rome2rio,https://www.rome2rio.com/s/Juruti/Macap%C3%A1,baixa
+Santarém -> Porto Trombetas,-54.7080,-2.4200,-56.3940,-1.4650,barco,barco,6,site de perguntas,https://vocepergunta.com/library/artigo/read/468040-como-ir-de-santarem-para-porto-trombetas,baixa
+Santarém -> rio Arapiuns (comunidade Anã; coordenada aproximada),-54.7080,-2.4200,-55.1300,-2.4800,barco de linha,barco,4.5,guia de turismo,https://guia.melhoresdestinos.com.br/praias-do-rio-arapiuns-237-6553-l.html,media
+Santarém -> rio Arapiuns (comunidade Anã; coordenada aproximada),-54.7080,-2.4200,-55.1300,-2.4800,lancha,voadeira,2.5,guia de turismo,https://guia.melhoresdestinos.com.br/praias-do-rio-arapiuns-237-6553-l.html,media

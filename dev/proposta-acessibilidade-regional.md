@@ -90,8 +90,13 @@ Fontes de tempos/durações publicadas, em ordem de preferência:
 
 Protocolo: `dev/validacao-regional.R` replica a calibração do Baixo Amazonas contra o CSV de
 referência (`dev/calibracao-baixo-amazonas.csv`); a REGIC fica no `dev/validacao-regic.R` já
-existente. Ressalvas fixas ao citar: estimativa de deslocamento contínuo (sem espera, sem
-pernoite); cachoeiras/corredeiras não modeladas; vazante extrema pode isolar aldeias.
+existente. **Resultado da primeira rodada (18/12/2026)**: a rede unificada em R reproduz a
+calibração da referência Python em todos os trechos (Manaus→Santarém 29–33 h vs 30 h
+publicado; Itaituba→Santarém acha o caminho misto por estrada, 10 h vs 9,7 h da referência;
+Arapiuns 4–4 h vs 4,5 h publicado) — 1,79 M de nós, 96% na componente fortemente conexa
+principal, montagem + 4 perfis em ~3 min. Ressalvas fixas ao citar: estimativa de
+deslocamento contínuo (sem espera, sem pernoite); cachoeiras/corredeiras não modeladas;
+vazante extrema pode isolar aldeias.
 
 ## Fases futuras (fora do escopo agora)
 

@@ -175,6 +175,41 @@ pushed down to DuckDB), downloading the competência first if missing; `competen
 most recent one in the cache. Thematic readers (`cnes_importa_saude_indigena()`, `R/cnes-importar.R`)
 sit on top and must go through `.cnes_caminho_tabela()` rather than downloading on their own.
 
+### Regional multimodal graph — `R/roteamento-regional.R`, `R/roteamento-osm-local.R`, `R/bc250-importar.R`
+
+`grafo_multimodal_regional(bbox)` builds a single directed graph mixing road, river (with
+flow direction and current) and ferry travel for a whole region in one pass — the unified
+network that `rotear_multimodal()`'s per-pair candidates cannot express (mixed road+river
+routes in one path) and cannot scale to (one network build per pair group).
+`tempos_multimodal_regional()` answers many origins x destinations x profiles
+(boat/voadeira x high/low water) with one multi-source Dijkstra per profile, returning ida
+and volta (they differ because of the current). Calibrated defaults come from the Baixo
+Amazonas method (Nov/2026): flow direction inferred by distance-to-mouth over the fluvial
+network (Dijkstra from `ponto_foz`; auto = easternmost node of rivers matching
+`regex_principais`), small rivers forced to `v_pequeno` (kills the headwater shortcut),
+main-river current extended 5 km to unnamed paranás, the OSM and BC250 river networks joined
+at 300 m (OSM has no centerline for the Amazonas), road-river transfers at 300 m / large
+rivers 5 km (crossing at 15 km/h) / ferry routes <= 30 km with waits, road speeds per
+class x surface x 0.65.
+
+Inputs are local cached bases, never downloaded implicitly: `bc250_baixa_base()` (IBGE BC250
+GeoPackage; `sf`/GDAL reads the layer directly — the DuckDB `spatial` extension is blocked by
+some corporate proxies, see `dev/benchmark-grafo-hidroviario.R`) and
+`osm_multimodal_baixa_base(regiao)` (extracts waterway/highway/ferry routes from the same
+`.osm.pbf` used by `hidrovias_baixa_base`). The OGR OSM driver exposes very few native
+fields — everything else (`surface`, `route`) comes from the `other_tags` hstore
+(`.tag_hstore()`; `route=ferry` filtered via SQL `LIKE`). Snapping uses `FNN` (kd-tree) over
+an equirectangular local projection, and points only attach to nodes of the largest strongly
+connected component (isolated fragments give infinite times otherwise).
+`igraph::make_graph()` on a plain integer edge vector keeps vertex ids = row indices of the
+`nos` data.table; per-profile weights are recomputed vectorized from `arestas_dir` metadata
+and assigned to `E(g)$weight` without rebuilding the graph. data.table objects are modified
+with reference semantics (`set`/`:=`) inside the build loop — `x[[col]] <- value` inside a
+`for` does NOT persist there. Calibration/validation: `dev/validacao-regional.R` (published
+boat/bus times; result registered in-file) and `dev/validacao-regic.R` (REGIC 2018). Design
+decisions and calibration sources (published times, municipal master plans, ticket portals,
+SCDP bounds): `dev/proposta-acessibilidade-regional.md`.
+
 ## Conventions
 
 - Use `tidyverse` style (`dplyr`, `tidyr`, `purrr`, `stringr`) for data manipulation.
