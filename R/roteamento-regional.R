@@ -633,3 +633,182 @@ tempos_multimodal_regional <- function(grafo,
   out$h_volta[!out$viavel] <- NA_real_
   tibble::as_tibble(out)
 }
+
+#' Rota ótima entre dois pontos na rede multimodal regional
+#'
+#' @description
+#' Reconstrói, para um par de pontos e um perfil de embarcação, o caminho ótimo na rede
+#' unificada de \code{\link{grafo_multimodal_regional}} — os trechos que o compõem, por modo
+#' (acesso, estrada, rio, balsa, transbordo), com distância, tempo e geometria. É a versão
+#' com mapa do tempo devolvido por \code{\link{tempos_multimodal_regional}}: use aquela
+#' para consultas em lote e esta quando o caminho importa (desenhar, auditar, descrever o
+#' trajeto).
+#'
+#' O caminho depende do perfil: barco e voadeira, na cheia e na vazante, podem escolher
+#' rios e transbordos diferentes — passe o perfil da estação certa. As pontas de acesso
+#' (trilha/canoa da localidade até a rede) e os transbordos entre redes (porto implícito,
+#' junção OSM/BC250) entram como linha reta; estradas e rios seguem o traçado dos dados de
+#' origem.
+#'
+#' @param grafo Objeto de \code{\link{grafo_multimodal_regional}}.
+#' @param origem,destino Um ponto cada: `sf`/`sfc` POINT (1 feature) ou `c(lon, lat)`.
+#' @param perfil Nome de um dos perfis do grafo (ex. `"barco_vazante"`) ou lista com `v`,
+#'   `v_pequeno`, `c_principal`, `c_outros`. Padrão: o primeiro perfil do grafo.
+#'
+#' @return Lista com `resumo` (data.frame por trecho: `ordem`, `modal`, `distancia_km`,
+#'   `tempo_h`, do acesso de origem ao acesso de destino), `rota` (sf, 1 linha por trecho
+#'   com `ordem`, `modal` e MULTILINESTRING), `tempo_total_h`, `distancia_total_km`,
+#'   `perfil`, `ponta_origem_km`, `ponta_destino_km`. `NULL` com aviso quando não há
+#'   caminho conectado ou a ponta de acesso excede o máximo do método.
+#'
+#' @seealso \code{\link{grafo_multimodal_regional}}, \code{\link{tempos_multimodal_regional}}
+#'
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' g <- grafo_multimodal_regional(c(-60.8, -8.0, -51.9, 1.9))
+#' r <- rota_multimodal_regional(
+#'   g, origem = c(-55.98, -4.28), destino = c(-54.71, -2.42),
+#'   perfil = "voadeira_cheia"
+#' )
+#' r$resumo   # trechos por modo
+#' plot(r$rota["modal"])  # espessura/cor por modo
+#' }
+rota_multimodal_regional <- function(grafo, origem, destino, perfil = NULL) {
+  if (!inherits(grafo, "indigenR_grafo_regional")) {
+    stop("`grafo` deve vir de indigenR::grafo_multimodal_regional().", call. = FALSE)
+  }
+
+  if (is.null(perfil)) {
+    nome_perfil <- names(grafo$perfis)[1]
+    pf <- grafo$perfis[[nome_perfil]]
+  } else if (is.character(perfil)) {
+    if (!perfil %in% names(grafo$perfis)) {
+      stop("Perfil desconhecido: ", perfil, ". Perfis do grafo: ",
+           paste(names(grafo$perfis), collapse = ", "), call. = FALSE)
+    }
+    nome_perfil <- perfil
+    pf <- grafo$perfis[[nome_perfil]]
+  } else if (is.list(perfil)) {
+    nome_perfil <- "custom"
+    pf <- perfil
+  } else {
+    stop("`perfil` deve ser o nome de um perfil do grafo ou uma lista {v, v_pequeno, c_principal, c_outros}.",
+         call. = FALSE)
+  }
+
+  o <- .padroniza_ponto(origem)
+  d <- .padroniza_ponto(destino)
+  o_ll <- sf::st_coordinates(sf::st_transform(o, 4326))[1, 1:2]
+  d_ll <- sf::st_coordinates(sf::st_transform(d, 4326))[1, 1:2]
+
+  xy_princ <- .regional_xy_km(grafo$nos$lon[grafo$principal_idx],
+                              grafo$nos$lat[grafo$principal_idx], grafo$lat0)
+  knn <- FNN::get.knnx(
+    data = xy_princ,
+    query = .regional_xy_km(c(o_ll[1], d_ll[1]), c(o_ll[2], d_ll[2]), grafo$lat0),
+    k = 1
+  )
+  no_o <- grafo$principal_idx[knn$nn.index[1, 1]]
+  no_d <- grafo$principal_idx[knn$nn.index[2, 1]]
+  ponta_o <- knn$nn.dist[1, 1]
+  ponta_d <- knn$nn.dist[2, 1]
+
+  if (ponta_o > grafo$params$ponta_max_km || ponta_d > grafo$params$ponta_max_km) {
+    warning(
+      "Ponta de acesso excede o maximo do metodo (origem ", round(ponta_o, 1), " km, destino ",
+      round(ponta_d, 1), " km; limite ", grafo$params$ponta_max_km, " km) — localidade isolada ",
+      "demais para o modelo.", call. = FALSE
+    )
+    return(NULL)
+  }
+
+  w <- .regional_pesos(grafo, pf)
+  igraph::E(grafo$g)$weight <- w
+  sp <- igraph::shortest_paths(
+    grafo$g, from = no_o, to = no_d, weights = w, output = "epath", mode = "out"
+  )
+  ep <- as.integer(sp$epath[[1]])
+
+  if (no_o == no_d) {
+    warning("Origem e destino caem no mesmo no da rede.", call. = FALSE)
+    return(NULL)
+  }
+  if (length(ep) == 0) {
+    warning("Nao ha caminho conectado entre origem e destino na componente principal.", call. = FALSE)
+    return(NULL)
+  }
+
+  seg <- grafo$arestas_dir[ep, .(from, to, modo)]
+
+  # distancia geometrica por aresta (para o resumo; transbordo/juncao entram retos)
+  seg_km <- .regional_hav_km(
+    grafo$nos$lon[seg$from], grafo$nos$lat[seg$from],
+    grafo$nos$lon[seg$to], grafo$nos$lat[seg$to]
+  )
+  seg_tempo <- w[ep]
+
+  # trechos: agrupa arestas contiguas do mesmo modo (mudanca de modal = novo trecho)
+  r <- rle(seg$modo)
+  trecho <- rep(seq_along(r$values), r$lengths)
+
+  resumo_meio <- data.frame(
+    ordem = seq_along(r$values) + 1,
+    modal = r$values,
+    distancia_km = as.numeric(tapply(seg_km, trecho, sum)),
+    tempo_h = as.numeric(tapply(seg_tempo, trecho, sum))
+  )
+
+  geoms <- lapply(seq_along(r$values), function(t) {
+    i <- which(trecho == t)
+    ls <- lapply(i, function(j) {
+      sf::st_linestring(matrix(
+        c(grafo$nos$lon[seg$from[j]], grafo$nos$lat[seg$from[j]],
+          grafo$nos$lon[seg$to[j]], grafo$nos$lat[seg$to[j]]),
+        ncol = 2, byrow = TRUE
+      ))
+    })
+    sf::st_combine(sf::st_sfc(ls, crs = 4326))[[1]]
+  })
+
+  # pontas de acesso: linha reta do ponto ate o no da rede
+  linha_ponta_o <- sf::st_linestring(matrix(
+    c(o_ll[1], o_ll[2], grafo$nos$lon[no_o], grafo$nos$lat[no_o]), ncol = 2, byrow = TRUE
+  ))
+  linha_ponta_d <- sf::st_linestring(matrix(
+    c(grafo$nos$lon[no_d], grafo$nos$lat[no_d], d_ll[1], d_ll[2]), ncol = 2, byrow = TRUE
+  ))
+
+  resumo <- rbind(
+    data.frame(
+      ordem = 1, modal = "acesso_origem",
+      distancia_km = ponta_o, tempo_h = ponta_o / grafo$params$ponta_kmh
+    ),
+    resumo_meio,
+    data.frame(
+      ordem = nrow(resumo_meio) + 2, modal = "acesso_destino",
+      distancia_km = ponta_d, tempo_h = ponta_d / grafo$params$ponta_kmh
+    )
+  )
+  rownames(resumo) <- NULL
+
+  rota <- sf::st_sf(
+    ordem = resumo$ordem,
+    modal = resumo$modal,
+    geometry = sf::st_sfc(
+      c(list(linha_ponta_o), geoms, list(linha_ponta_d)),
+      crs = 4326
+    )
+  )
+
+  list(
+    resumo = resumo,
+    rota = rota,
+    tempo_total_h = sum(resumo$tempo_h),
+    distancia_total_km = sum(resumo$distancia_km),
+    perfil = nome_perfil,
+    ponta_origem_km = ponta_o,
+    ponta_destino_km = ponta_d
+  )
+}

@@ -88,6 +88,35 @@ print(quantile(t$ponta_origem_km, c(0, .5, .9, 1), na.rm = TRUE))
 print(quantile(t$ponta_destino_km, c(0, .5, .9, 1), na.rm = TRUE))
 
 # ---------------------------------------------------------------------------
+# 4. Rota com geometria: o caminho de um par, trecho a trecho
+# ---------------------------------------------------------------------------
+cat("\n=== Rota Itaituba -> Santarem (voadeira na cheia) ===\n")
+r1 <- rota_multimodal_regional(
+  g, origem = c(-55.98, -4.28), destino = c(-54.71, -2.42), perfil = "voadeira_cheia"
+)
+print(r1$resumo, digits = 2, row.names = FALSE)
+cat(sprintf("total: %.1f h / %.0f km\n", r1$tempo_total_h, r1$distancia_total_km))
+
+cat("\n=== Rota Manaus -> Santarem (barco de linha na vazante) ===\n")
+r2 <- rota_multimodal_regional(
+  g, origem = c(-60.025, -3.137), destino = c(-54.708, -2.42), perfil = "barco_vazante"
+)
+print(r2$resumo, digits = 2, row.names = FALSE)
+cat(sprintf("total: %.1f h / %.0f km\n", r2$tempo_total_h, r2$distancia_total_km))
+
+# consistencia: o tempo da rota bate com o do lote (mesmo par, mesmo perfil)
+chk <- tempos_multimodal_regional(
+  g,
+  origens = matrix(c(-55.98, -4.28, -60.025, -3.137), ncol = 2, byrow = TRUE),
+  destinos = matrix(c(-54.71, -2.42, -54.708, -2.42), ncol = 2, byrow = TRUE)
+)
+cat(sprintf(
+  "\nConsistencia rota x lote: itaituba %.2f x %.2f h | manaus %.2f x %.2f h\n",
+  r1$tempo_total_h, chk$h_ida[chk$perfil == "voadeira_cheia"][1],
+  r2$tempo_total_h, chk$h_ida[chk$perfil == "barco_vazante"][2]
+))
+
+# ---------------------------------------------------------------------------
 # Resultado registrado (rodado em 2026-12-18, Windows, R 4.5.2; bases baixadas na data:
 # BC250 2023_11_23, extrato OSM north de 2026-12-18 — 14.696 rios, 425.168 estradas,
 # 330 balsas; recorte do bbox = 1.791.559 nós, 4.501.542 arestas dirigidas
@@ -115,4 +144,13 @@ print(quantile(t$ponta_destino_km, c(0, .5, .9, 1), na.rm = TRUE))
 # coordenada aproximada do guia cai 6,4 km da rede; os demais pares têm ponta < 100 m.
 # Conclusão: a rede unificada em R reproduz a calibração da referência em todos os
 # trechos — e acha o caminho misto (Itaituba por estrada, 10 h), como o método exige.
+#
+# Rota com geometria (seção 4, mesma rodada) — consistência rota x lote exata:
+# - Itaituba -> Santarém (voadeira na cheia): acesso 0,4 km; rio Tapajós 278,1 km
+#   (6,0 h); transbordo 0,5 h; estrada 0,6 km — total 6,66 h / 280 km (= lote: 6,66).
+# - Manaus -> Santarém (barco na vazante): estrada 342,4 km (9,9 h; AM-010);
+#   transbordo; rio Amazonas 493,8 km (22,0 h); transbordo; estrada — total 33,27 h /
+#   841 km (= lote: 33,27) — o caminho misto que a referência previa no total; de barco
+#   puro o tempo é maior (o Dijkstra escolhe sozinho o misto, que e' o comportamento
+#   desejado do método).
 # ---------------------------------------------------------------------------
