@@ -3,87 +3,127 @@
 > Funcionalidades (funções novas) de eventual construção, apoiadas no que o pacote já tem:
 > roteamento multimodal regional calibrado (`grafo_multimodal_regional`,
 > `tempos_multimodal_regional`, `rota_multimodal_regional`), bases Funai (TIs, aldeias,
-> CRs, CTLs), saúde (CNES indígena), meio ambiente (INPE: focos/DETER/PRODES), mineração
-> (ANM) e estrutura/contratos federais (`puxa_api_*`, SIORG).
+> CRs, CTLs), **Censo 2022 por TI (IBGE/SIDRA)**, **Censo Escolar (INEP)**, saúde (CNES
+> indígena), meio ambiente (INPE), mineração (ANM) e estrutura/contratos federais
+> (`puxa_api_*`, SIORG).
 >
-> Eixo: políticas públicas para povos indígenas — planejamento (onde investir e atender),
-> monitoramento (pressão e resposta) e avaliação (efeito de intervenções).
+> Atualizado em 22/12/2026, após o commit 5428e25 (Censo IBGE + Censo Escolar).
 
-## Ordem natural de construção
+## Já saiu do roadmap (implementado)
 
-1. Imports de apoio (Censo aldeias, cidades-polo, SCDP) — destravam qualquer ponderação
-   por população e a validação/avaliação.
-2. `acessibilidade_aldeias()` — matriz básica de tempos; barato, pois embala o que existe.
-3. Produtos de planejamento: `cota_acessibilidade()`, `mapa_sazonal()`.
-4. `jusante_de()` — barato também (filtro "rio a jusante" no Dijkstra existente) e é o
+- **Censo 2022 por TI** (`R/ibge-sidra.R`): `ibge_sidra()` (cliente genérico da API de
+  valores: lotes, retentativa, símbolos decodificados), `ibge_sidra_metadados()`,
+  `ibge_censo_tabelas_indigenas()` (catálogo das 189 tabelas com níveis conferidos) e os
+  atalhos `ibge_censo_pop_ti()`, `ibge_censo_etnia_ti()` (mantém linhas com sigilo `X`),
+  `ibge_censo_lingua_ti()`, `ibge_censo_localidades_ti()` — conferidos valor a valor
+  contra o `dados_funai`. **A ponderação por população já é possível por TI hoje.**
+- **Censo Escolar INEP** (`R/inep-censo-escolar.R`): `inep_censo_escolar()` (2007–2025,
+  seis tabelas a partir de 2025, filtro por escola, zip reaproveitável),
+  `inep_censo_escolar_indigena()` (3.780 escolas em 2025) e
+  `inep_censo_escolar_dicionario()`. Série histórica por escola = **painel pronto para
+  avaliação** (abertura/fechamento, matrículas, língua de ensino, transporte).
+
+## Ordem natural de construção (recalibrada)
+
+1. `acessibilidade_aldeias()` — matriz básica de tempos; **viável hoje** usando
+   centroides/polígonos das TIs (`funai_importa_terras_indigenas`) ponderados pela
+   população do Censo (`ibge_censo_pop_ti`); melhora quando houver pontos das localidades
+   (`ibge_censo_aldeias`, abaixo).
+2. `ibge_censo_aldeias()` — fecha a lacuna geográfica (pontos com população).
+3. `cidades_polo()` e `inep_catalogo_escolas()` — destinos urbanos e escolares; ambos
+   baratos com a infra do `ibge_sidra()` (n6 = município).
+4. `cota_acessibilidade()` e `mapa_sazonal()` — os primeiros produtos de planejamento.
+5. `jusante_de()` — barato (filtro "rio a jusante" no Dijkstra existente) e é o
    diferencial único do pacote.
-5. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos.
-6. `valida_scdp()`, `delta_acessibilidade()` — avaliação e vigilância da calibração.
-7. `painel_acessibilidade()` — o entregável consolidado.
+6. `acessibilidade_escolar()` — a frente de educação, com o Censo Escolar pronto.
+7. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos.
+8. `puxa_api_scdp()` → `valida_scdp()`, e `delta_acessibilidade()` — avaliação e
+   vigilância da calibração.
+9. `painel_acessibilidade()` — o entregável consolidado.
 
-## Imports de apoio (dados que faltam)
+## Imports de apoio (o que falta)
 
-| Função | Insumo → produto | Base |
+| Função | Insumo → produto | Base / observação |
 |---|---|---|
-| `ibge_censo_aldeias()` | bbox/extensão → sf de aldeias/aglomerados com população | Censo 2022 (IBGE): localidades e população indígena |
-| `cidades_polo(pop_min)` | bbox do grafo → sf de municípios-polo (sede + população), com snap ao nó mais próximo | IBGE (municípios + estimativa/Censo) |
-| `puxa_api_scdp()` | órgão/período → tabela de diárias (origem, destino, data) | SCDP / Portal da Transparência, padrão `puxa_api_*` |
+| `ibge_censo_aldeias()` | pontos das localidades indígenas + setores indígenas, com população | FTP de geociências do IBGE (pontos) e agregados por setor; desenho já levantado em `dev/inventario-censo-ibge-inep.md` |
+| `cidades_polo(pop_min)` | sf de sedes municipais com população no bbox, com snap ao grafo | população via `ibge_sidra()` (n6); sedes da malha/localidades do IBGE |
+| `inep_catalogo_escolas()` | georreferenciamento das escolas (o Censo Escolar NÃO traz lat/lon) | Catálogo de Escolas do INEP — verificar API/download direto (hoje é insumo manual no `dados_funai`) |
+| `puxa_api_scdp()` | tabela de diárias (origem, destino, data) | SCDP / Portal da Transparência, padrão `puxa_api_*` |
 
 ## PLANEJAMENTO
 
-- **`acessibilidade_aldeias()`** — sf de aldeias/TIs × destinos (cidades-polo, CASAI,
-  unidades CNES) × perfil → matriz de tempos ida/volta com viabilidade. O insumo bruto de
-  tudo; embala `tempos_multimodal_regional()`.
-- **`cota_acessibilidade()`** — por aldeia: tempo mínimo a {cidade-polo, saúde de
-  referência, sede municipal}, classificação de isolamento e ranking. É a "cota de
-  acessibilidade" aplicada a povos indígenas — o indicador central de equidade territorial.
-- **`localizar_facilidade()`** — candidatas (cidades/bases) + demanda populacional →
-  escolhe k locais maximizando cobertura em X horas (p-mediana/cobertura), lista
-  não-atendidos. Uso: CASAI, barcos-itinerantes (saúde/justiça), bases de fiscalização.
-- **`simular_intervencao()`** — ações sobre o grafo (remover/inserir arestas, pavimentar
-  trecho, nova ponte/balsa, ramal) → Δtempo por aldeia e Δhoras×população, por estação
-  (cheia/vazante) → curva custo-benefício de investimentos (SISMOB/MI): priorização
-  objetiva por "horas-pessoa recuperadas".
-- **`mapa_sazonal()`** — mesmo par aldeia↔destino nos perfis de cheia e vazante → quem
+- **`acessibilidade_aldeias()`** — origens × destinos × perfil → matriz de tempos
+  ida/volta com viabilidade. Origens: localidades (quando `ibge_censo_aldeias` existir;
+  interino: centróides de TI com população do Censo); destinos: cidades-polo, CASAI,
+  unidades CNES, escolas.
+- **`cota_acessibilidade()`** — por TI (agregável a etnia via `ibge_censo_etnia_ti`):
+  tempo mínimo a {cidade-polo, saúde de referência, sede municipal, escola com ensino
+  médio}, ponderado pela população; classificação de isolamento e ranking — o indicador
+  central de equidade territorial.
+- **`localizar_facilidade()`** — candidatas + demanda populacional (Censo por TI) →
+  escolhe k locais maximizando cobertura em X horas (p-mediana/cobertura) → planejamento
+  de CASAI, barcos-itinerantes (saúde/justiça), bases de fiscalização.
+- **`simular_intervencao()`** — ações sobre o grafo (remover/inserir arestas, pavimentar,
+  ponte, balsa) → Δtempo por TI e Δhoras×população (Censo), por estação → curva
+  custo-benefício de investimentos (SISMOB/MI): "horas-pessoa recuperadas por R$".
+- **`mapa_sazonal()`** — mesmo par origem↔destino nos perfis de cheia/vazante → quem
   perde acesso ou dobra o tempo na seca → planejamento logístico sazonal (estoque,
-  calendário de barcos, planejamento de viagens volante).
+  calendário de barcos, viagens volantes).
+- **`acessibilidade_escolar()`** (frente de educação, nova) — tempo das localidades/TIs
+  às escolas que atendem indígenas (indígenas e urbanas com matrícula indígena), por
+  etapa oferecida (infantil/fundamental/médio); diagnóstico de oferta (médio em TI,
+  `inep_censo_escolar`) e do transporte (`QT_TRANSP_*` = realidade observada, vs. o que
+  o modelo diz) → priorização de transporte escolar indígena e de nova oferta.
 
 ## MONITORAMENTO
 
 - **`pressao_acessivel()`** — eventos DETER/PRODES/focos (`inpe_*`) e processos ANM
-  (`anm_processos_minerarios`) sobre TIs (`funai_importa_terras_indigenas`), com o tempo do
-  evento à cidade-base: pressão "alcançável" (a poucas horas do fluxo operacional) é
-  prioridade de fiscalização — o resto mapeia zonas de difícil governança.
-- **`tempo_resposta()`** — sf de bases (CRs/CTLs de `funai_importa_coordenacoes_*` ou
-  bases próprias) × eventos → tempo mínimo de resposta e base apta por evento → indicador
-  contínuo de capacidade de fiscalização/proteção por região.
-- **`jusante_de()`** — ponto (processo ANM, garimpo, empreendimento) → aldeias e TIs a
-  JUSANTE na rede fluvial dirigida (o grafo já anda no sentido do fluxo), com km acumulado
-  e tempo de deslocamento → hierarquia de risco de contaminação (mercúrio etc.) e onde
-  monitorar água primeiro. Diferencial único: nenhuma ferramenta pública faz isso.
+  (`anm_processos_minerarios`) sobre TIs, com o tempo do evento à cidade-base: pressão
+  "alcançável" é prioridade de fiscalização; o resto mapeia zonas de difícil governança.
+- **`tempo_resposta()`** — sf de bases (CRs/CTLs de `funai_importa_coordenacoes_*`) ×
+  eventos → tempo mínimo de resposta e base apta por evento → indicador contínuo de
+  capacidade de fiscalização/proteção.
+- **`jusante_de()`** — ponto (processo ANM, garimpo, empreendimento) → TIs e localidades
+  a JUSANTE na rede fluvial dirigida (o grafo já anda no sentido do fluxo), com km
+  acumulado e população exposta (Censo por TI) → hierarquia de risco de contaminação
+  (mercúrio etc.) e onde monitorar água primeiro. Diferencial único.
 - **`diff_rede_osm()`** — dois extratos de datas distintas (`osm_multimodal_baixa_base`
-  já carrega data) → arestas de estrada novas no entorno de TIs → alerta precoce de ramais
-  clandestinos e estradas de garimpo.
+  já carrega data) → arestas de estrada novas no entorno de TIs → alerta precoce de
+  ramais clandestinos e estradas de garimpo.
+- **Série escolar como monitoramento** (sem função nova): evolução de matrículas,
+  fechamento de escolas e ensino em língua indígena por TI/CR ao longo de 2007–2025,
+  via `inep_censo_escolar()`.
 
 ## AVALIAÇÃO
 
+- **`delta_acessibilidade()`** — mesmo par em dois grafos (antes/depois de intervenção
+  real: ponte, pavimentação, balsa) → Δtempo por TI → regressor pronto para
+  DiD/event-study. **Desfechos agora mensuráveis por TI:** painel do Censo Escolar
+  (2007–2025: matrículas, oferta de médio), Censo 2022 (saneamento, óbitos, lideranças —
+  as 24 tabelas por TI ainda não usadas, já acessíveis via `ibge_sidra()`).
 - **`valida_scdp()`** — diárias (`puxa_api_scdp`) × tempos previstos (estação inferida
-  pela data) → erro previsto/observado por bacia e perfil → calibração vigiada no tempo e
-  upgrade contínuo dos perfis.
-- **`delta_acessibilidade()`** — mesmo conjunto de pares em dois grafos (antes/depois de
-  intervenção real: ponte, pavimentação, balsa) → Δtempo por comunidade → regressor pronto
-  para DiD/event-study (efeito sobre desmatamento, saúde, preços), com controles pareados
-  por acessibilidade inicial.
+  pela data) → erro previsto/observado por bacia e perfil → calibração vigiada no tempo.
+- **Equidade dos investimentos** — quem ganha as horas recuperadas? Distribuição dos
+  ganhos por população indígena/etnia (Censo) → Gini de acessibilidade antes/depois.
+
+## PRODUTO
+
 - **`painel_acessibilidade()`** — relatório Quarto parametrizado por região: ranking de
-  isolamento, mapa sazonal, pressão e resposta, jusante de garimpos → nota técnica/painel
-  com dado público agregado (TIs e agregados são públicos; aldeias individuais só em
-  produto restrito, conforme a política de dados).
+  isolamento (ponderado por população), mapa sazonal, pressão e resposta, jusante de
+  garimpos, retrato escolar e de saneamento → nota técnica/painel com dado público
+  agregado (TIs e agregados são públicos; localizações individuais só em produto
+  restrito, conforme a política de dados).
 
 ## Notas
 
-- Toda ponderação por população depende do Censo 2022 por aldeia (`ibge_censo_aldeias`) —
-  degrau 1 por reason de valor.
-- Os produtos públicos só trazão dados agregados; localização de aldeias isoladas e
-  coordenadas sensíveis não expostas (mesma regra do formulário/sigilo já praticada).
-- Cada função nova deve nascer com um exemplo real no `dev/` (o padrão que a validação
-  regional estabeleceu: funciona = rodado e registrado).
+- Peso populacional **já disponível por TI**; aldeias individuais dependem do
+  `ibge_censo_aldeias()` (degrau 2).
+- **Não usar o nível `n1124` (CR) do SIDRA para números por CR**: a vinculação TI→CR do
+  IBGE vem do SII da Funai e pode estar desatualizada; agregar TIs com crosswalk próprio
+  (regra do inventário, 22/12/2026). O crosswalk TI IBGE × Funai fica fora do pacote.
+- O recorte "tem matrícula indígena" do Censo Escolar (+20.733 escolas, quase todas
+  urbanas) vem DESLIGADO por padrão — ligar quando o assunto for atendimento urbano.
+- Microdados escolares não têm coordenadas: qualquer mapa escolar depende do
+  `inep_catalogo_escolas()`.
+- Cada função nova nasce com exemplo real rodado e registrado em `dev/` (o padrão que a
+  validação regional e o inventário do Censo estabeleceram).
