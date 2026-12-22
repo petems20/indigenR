@@ -210,6 +210,26 @@ boat/bus times; result registered in-file) and `dev/validacao-regic.R` (REGIC 20
 decisions and calibration sources (published times, municipal master plans, ticket portals,
 SCDP bounds): `dev/proposta-acessibilidade-regional.md`.
 
+### IBGE SIDRA (Censo 2022) — `R/ibge-sidra.R`; INEP Censo Escolar — `R/inep-censo-escolar.R`
+
+`ibge_sidra()` is the generic client for the SIDRA *values* API (`apisidra.ibge.gov.br/values`):
+batching by one classification's categories (`lote_classificacao`) or by localities
+(`lote_localidades`) to stay under the ~50k values-per-request cap, and a long output with SIDRA
+symbols decoded (`-` = 0 "zero absoluto", `X` = NA "sigilo", `..`/`...`). The `ibge_censo_*_ti()`
+shortcuts replicate, value for value, the downloads `dados_funai` used before (checked 22/12/2026).
+**Territorial level codes differ between the two IBGE APIs**: the metadata API lists Terra Indígena
+as `N125`, but the values API needs `n1125` (`n125` there is the TI's state portion) and accepts
+`n1124` (Funai Regional Coordination), which the metadata never lists. Do not recommend `n1124`
+for per-CR figures: IBGE's TI→CR link comes from Funai's SII and may be outdated; aggregate TIs
+with the user's own crosswalk. `inst/extdata/censo2022_tabelas_indigenas.csv` is the catalogue of
+the 189 indigenous/TI tables (levels probed on the values API).
+
+`inep_censo_escolar()` downloads one year's zip (hundreds of MB; pass `arquivo_zip` to keep and
+reuse it) and reads tables by filename pattern. Format changes in 2025: 2007–2024 ship one
+school-level file (`microdados_ed_basica_AAAA.csv`, returned as `escola`); 2025+ ship six tables
+(escola, matricula, turma, docente, gestor, curso_tecnico). The 2025 zip name has a trailing `_`.
+Since 2021 everything is school-level counts (no student/teacher rows, LGPD).
+
 ## Conventions
 
 - Use `tidyverse` style (`dplyr`, `tidyr`, `purrr`, `stringr`) for data manipulation.
