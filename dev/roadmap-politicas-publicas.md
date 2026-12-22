@@ -37,13 +37,18 @@
    CI de validação-guardã + matriz de acessibilidade publicada.
 6. `prioridade_ti()` **v0** (4/5 dimensões hoje computáveis; ver
    `dev/spec-prioridade-ti.md`) — `isolamento` entra depois de 4.
-7. `jusante_de()` — barato (filtro "rio a jusante" no Dijkstra existente) e é o
+7. `fator_custo_regional()` (FCLR) — independe de roteamento: cesta CATMAT sobre o
+   histórico de compras/empenhos; primeiro indicador do bloco de transferências
+   (`dev/spec-indicadores-transferencia.md`).
+8. `jusante_de()` — barato (filtro "rio a jusante" no Dijkstra existente) e é o
    diferencial único do pacote.
-8. `acessibilidade_escolar()` — a frente de educação, com o Censo Escolar pronto.
-9. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos.
-10. `puxa_api_scdp()` → `valida_scdp()`, e `delta_acessibilidade()` — avaliação e
+9. `acessibilidade_escolar()` — a frente de educação, com o Censo Escolar pronto.
+10. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos;
+    com eles, `pessoa_horas_acesso()` e `execucao_isolamento()` completam o bloco de
+    transferências.
+11. `puxa_api_scdp()` → `valida_scdp()`, e `delta_acessibilidade()` — avaliação e
     vigilância da calibração.
-11. `painel_acessibilidade()` — o entregável consolidado.
+12. `painel_acessibilidade()` — o entregável consolidado.
 
 ## Imports de apoio (o que falta)
 
@@ -101,6 +106,24 @@
   infraestrutura, demografia e serviços, com pesos explícitos, sensibilidade obrigatória
   e componentes sempre à mostra. Espec completa em `dev/spec-prioridade-ti.md`.
   **v0 computável hoje** (4/5 dimensões com dados públicos já importáveis).
+
+## ORÇAMENTO E TRANSFERÊNCIAS (propostas de 22/12/2026)
+
+Cesta completa com fórmulas, fontes e requisitos de robustez em
+`dev/spec-indicadores-transferencia.md`. Funções-assinatura:
+
+- **`fator_custo_regional()`** (FCLR) — fator de custo de insumos por UASG/base a partir
+  dos **preços reais praticados pela Funai** na cesta CATMAT (combustível, gêneros,
+  locação de embarcações): mediana regional ÷ nacional. **Computável hoje** com
+  `analisar_item_material()`/`consultar_precos()` + `puxa_api_contratos_empenhos()`.
+- **`pessoa_horas_acesso()`** (CAP) — Σ localidades população × horas à referência:
+  pessoa-hora de isolamento, o numerador natural de fundos ("R$ por pessoa-hora").
+  Depende de `cota_acessibilidade()`.
+- **`execucao_isolamento()`** (E×I) — gasto per capita por UASG/CR contra a cota de
+  isolamento: o diagnóstico de alocação histórica vs. custo real de atender, antes de
+  qualquer transferência vinculada.
+- **Esqueleto de transferência**: `T_i = fixa + k·[pop^α · CAP^β · FCLR^γ · (1+pressão)^δ]`
+  com pesos explícitos, sensibilidade, revisão bienal, teto/piso.
 
 ## MONITORAMENTO
 
