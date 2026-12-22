@@ -33,13 +33,17 @@
 3. `cidades_polo()` e `inep_catalogo_escolas()` — destinos urbanos e escolares; ambos
    baratos com a infra do `ibge_sidra()` (n6 = município).
 4. `cota_acessibilidade()` e `mapa_sazonal()` — os primeiros produtos de planejamento.
-5. `jusante_de()` — barato (filtro "rio a jusante" no Dijkstra existente) e é o
+5. **Pipeline de assets via GitHub Actions** em paralelo (ver seção própria): começa pelo
+   CI de validação-guardã + matriz de acessibilidade publicada.
+6. `prioridade_ti()` **v0** (4/5 dimensões hoje computáveis; ver
+   `dev/spec-prioridade-ti.md`) — `isolamento` entra depois de 4.
+7. `jusante_de()` — barato (filtro "rio a jusante" no Dijkstra existente) e é o
    diferencial único do pacote.
-6. `acessibilidade_escolar()` — a frente de educação, com o Censo Escolar pronto.
-7. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos.
-8. `puxa_api_scdp()` → `valida_scdp()`, e `delta_acessibilidade()` — avaliação e
-   vigilância da calibração.
-9. `painel_acessibilidade()` — o entregável consolidado.
+8. `acessibilidade_escolar()` — a frente de educação, com o Censo Escolar pronto.
+9. `simular_intervencao()` e `localizar_facilidade()` — os desenhos mais ricos.
+10. `puxa_api_scdp()` → `valida_scdp()`, e `delta_acessibilidade()` — avaliação e
+    vigilância da calibração.
+11. `painel_acessibilidade()` — o entregável consolidado.
 
 ## Imports de apoio (o que falta)
 
@@ -74,6 +78,29 @@
   etapa oferecida (infantil/fundamental/médio); diagnóstico de oferta (médio em TI,
   `inep_censo_escolar`) e do transporte (`QT_TRANSP_*` = realidade observada, vs. o que
   o modelo diz) → priorização de transporte escolar indígena e de nova oferta.
+
+## ANÁLISE DE REDE (propostas de 22/12/2026)
+
+- **`isochronas()`** — polígono do que se alcança em X horas de uma cidade/base, por
+  perfil e estação (rio e estrada saem com formas diferentes); insumo visual de
+  planejamento.
+- **`friccao_rede()`** — tempo real × distância euclidiana: mapeia "atolas logísticas"
+  (onde a viagem custa muito mais do que a distância sugere) → onde estrada/ramal rende
+  mais.
+- **`atendimento_itinerante()`** — além de localizar a base, desenhar a **rota ótima do
+  barco/equipe itinerante**: sequência de visitação que cumpre prazo máximo de revisita
+  (saúde, assistência, justiça itinerante).
+- **`tempo_evacuacao()`** — aldeia → primeiro leito/hospital que atende indígena (CNES +
+  competências): plano de contingência DSEI (malária, emergências).
+- **`tempo_por_cr()`** — dado um ponto/evento, qual CR/CTL chega primeiro e em quanto
+  tempo; insumo para a discussão de áreas de atuação.
+
+## SÍNTESE
+
+- **`prioridade_ti()`** — índice de priorização por TI: pressão, isolamento,
+  infraestrutura, demografia e serviços, com pesos explícitos, sensibilidade obrigatória
+  e componentes sempre à mostra. Espec completa em `dev/spec-prioridade-ti.md`.
+  **v0 computável hoje** (4/5 dimensões com dados públicos já importáveis).
 
 ## MONITORAMENTO
 
@@ -113,6 +140,30 @@
   garimpos, retrato escolar e de saneamento → nota técnica/painel com dado público
   agregado (TIs e agregados são públicos; localizações individuais só em produto
   restrito, conforme a política de dados).
+- **`acessibilidade_publica(regiao)`** — lê a matriz de acessibilidade publicada como
+  asset (abaixo) sem montar grafo: quem consome a nota técnica não precisa de R pesado.
+
+## ASSETS PRÉ-PROCESSADOS (GitHub Actions)
+
+Pipeline em paralelo ao código: CI gera e publica insumos prontos; os `*_baixa_base()`
+passam a **preferir asset e cair para processamento local** quando não houver.
+
+| Asset | O que resolve | Gatilho |
+|---|---|---|
+| Extratos OSM regionais (`gpkg` por região) | dispensa PBF (~167 MB) + ~90 s de processamento por sessão | push em `R/roteamento-osm-local.R` |
+| Grafo serializado por região (`rds`) | elimina montagem (~2–3 min) e downloads; `indigenr_baixar_asset()` instala no cache | push no motor; **tag de formato** a cada breaking change |
+| Matriz TI × cidades-polo × perfis (CSV/parquet) | consumível sem R; alimenta `acessibilidade_publica()` e o painel | push com validação verde |
+| Relatório de validação (Baixo Amazonas + REGIC) | CI como **guardião da calibração**: desvio > tolerância dos tempos publicados falha o job | push no motor |
+| `diff_rede_osm` mensal | novas estradas perto de TIs vira serviço contínuo de alerta | cron mensal |
+
+Funções consumidoras: `indigenr_baixar_asset()`, `acessibilidade_publica()`.
+
+Restrições práticas: runner GitHub (7 GB RAM, 2 núcleos) aguenta a região Norte (grafo
+1,8 M nós ≈ 8–12 min no runner); releases/assets contam no armazenamento do repo
+privado (grafo ~300–500 MB/região). Segurança: **só dado público-agregado** em asset
+(OSM ODbL, BC250, IBGE agregado por TI); nada RESTRITO, nada de localização sensível.
+Recomendação de sequência: começar pela **matriz publicada + validação-guardã** (menor
+risco, maior valor); extratos e grafo serial depois.
 
 ## Notas
 
